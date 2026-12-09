@@ -1,4 +1,4 @@
-```yaml
+yaml
 name: Multi-cloud infrastructure deployment
 
 on:
@@ -271,4 +271,4 @@ jobs:
               print("Callback HTTP", response.status)
 
           PY
-```
+
