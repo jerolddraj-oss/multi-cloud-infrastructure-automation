@@ -23,7 +23,7 @@ resource "random_id" "suffix" {
 
 locals {
   name_prefix = "vm-dev-${random_id.suffix.hex}"
-  tags      = {
+  tags       = {
     environment = "dev"
     workload    = "linux-vm"
     managed_by  = "terraform"
