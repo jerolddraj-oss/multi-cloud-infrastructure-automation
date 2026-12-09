@@ -23,7 +23,7 @@ resource "random_id" "suffix" {
 
 locals {
   name_prefix = "vm-dev-${random_id.suffix.hex}"
-  tags = {
+  tags        = {
     environment = "dev"
     workload    = "linux-vm"
     managed_by  = "terraform"
@@ -90,7 +90,7 @@ resource "azurerm_key_vault" "main" {
   sku_name                   = "standard"
   soft_delete_retention_days = 7
   purge_protection_enabled   = true
-  enable_rbac_authorization   = true
+  enable_rbac_authorization  = true
   tags                       = local.tags
 }
 
