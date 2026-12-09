@@ -1,7 +1,7 @@
 terraform {
   backend "azurerm" {
-    resource_group_name  = "rg-tfstate-shared"
-    storage_account_name = "sttfstateREPLACE"
+    resource_group_name  = "rg-multicloud-automation-dev"
+    storage_account_name = "automationdevtfstate"
     container_name       = "tfstate"
     key                  = "dev/linux-vm.tfstate"
     use_azuread_auth     = true
