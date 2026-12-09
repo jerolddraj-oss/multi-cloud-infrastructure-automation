@@ -1,0 +1,4 @@
+---
+- name: Report managed host
+  ansible.builtin.debug:
+    msg: "Common baseline placeholder on {{ inventory_hostname }}"
