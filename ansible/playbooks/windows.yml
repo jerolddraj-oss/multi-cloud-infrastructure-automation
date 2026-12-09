@@ -1,0 +1,8 @@
+---
+- name: Configure Windows servers
+  hosts: windows
+  gather_facts: true
+  roles:
+    - common
+    - security
+    - monitoring
