@@ -1,0 +1,4 @@
+---
+- name: Report monitoring role
+  ansible.builtin.debug:
+    msg: "Configure your approved monitoring agent for {{ inventory_hostname }}"
