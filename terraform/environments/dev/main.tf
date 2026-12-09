@@ -1,6 +1,6 @@
 terraform {
   backend "azurerm" {
-    resource_group_name  = "rg-multicloud-automation-dev"
+    resource_group_name  = "rg-jerold"
     storage_account_name = "automationdevtfstate"
     container_name       = "tfstate"
     key                  = "dev/linux-vm.tfstate"
