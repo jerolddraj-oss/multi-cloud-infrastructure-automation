@@ -1,20 +1,25 @@
-yaml
 name: Multi-cloud infrastructure deployment
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       cloud:
         description: Cloud provider
         required: true
         type: choice
-        options: [azure, aws, gcp]
+        options:
+          - azure
+          - aws
+          - gcp
 
       environment:
         description: Target environment
         required: true
         type: choice
-        options: [dev, staging, prod]
+        options:
+          - dev
+          - staging
+          - prod
 
       stack:
         description: Infrastructure stack directory under terraform/environments
@@ -26,7 +31,10 @@ on:
         description: Terraform operation
         required: true
         type: choice
-        options: [plan, apply, destroy]
+        options:
+          - plan
+          - apply
+          - destroy
         default: plan
 
       region:
@@ -44,7 +52,10 @@ on:
         description: Ansible playbook
         required: true
         type: choice
-        options: [site.yml, windows.yml, linux.yml]
+        options:
+          - site.yml
+          - windows.yml
+          - linux.yml
 
       requester:
         description: Requesting engineer
@@ -181,7 +192,6 @@ jobs:
 
   ansible:
     needs: terraform
-
     if: needs.terraform.result == 'success' && inputs.action == 'apply' && inputs.run_ansible
 
     runs-on: ubuntu-latest
@@ -271,4 +281,3 @@ jobs:
               print("Callback HTTP", response.status)
 
           PY
-
