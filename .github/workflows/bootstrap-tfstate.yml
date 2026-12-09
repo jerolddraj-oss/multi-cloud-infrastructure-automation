@@ -1,0 +1,62 @@
+name: Bootstrap Terraform State Storage
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: dev
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Get GitHub Actions service principal object ID
+        id: identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          OBJECT_ID=$(az ad sp show --id "$ARM_CLIENT_ID" --query id -o tsv)
+          test -n "$OBJECT_ID"
+          echo "object_id=$OBJECT_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Terraform format check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform init
+        working-directory: terraform/bootstrap/state
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform validate
+        working-directory: terraform/bootstrap/state
+        run: terraform validate
+
+      - name: Terraform apply
+        working-directory: terraform/bootstrap/state
+        env:
+          TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          TF_VAR_github_actions_principal_object_id: ${{ steps.identity.outputs.object_id }}
+        run: terraform apply -input=false -auto-approve
