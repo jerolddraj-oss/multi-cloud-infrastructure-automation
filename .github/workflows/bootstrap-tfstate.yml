@@ -74,12 +74,21 @@ jobs:
             --resource-group rg-terraform-state-dev \
             --query id -o tsv)
 
-          az role assignment create \
-            --assignee-object-id "$PRINCIPAL_ID" \
-            --assignee-principal-type ServicePrincipal \
-            --role "Storage Blob Data Contributor" \
+          EXISTING=$(az role assignment list \
             --scope "$STORAGE_ID" \
-            --output none
+            --query "[?principalId=='$PRINCIPAL_ID' && roleDefinitionName=='Storage Blob Data Contributor'] | length(@)" \
+            --output tsv)
+
+          if [[ "$EXISTING" == "0" ]]; then
+            az role assignment create \
+              --assignee-object-id "$PRINCIPAL_ID" \
+              --assignee-principal-type ServicePrincipal \
+              --role "Storage Blob Data Contributor" \
+              --scope "$STORAGE_ID" \
+              --output none
+          else
+            echo "Storage Blob Data Contributor role already assigned."
+          fi
 
       - name: Confirm state backend resources
         run: |
