@@ -13,15 +13,11 @@ jobs:
     environment: dev
 
     env:
-      ARM_USE_OIDC: "true"
       ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Azure Login using OIDC
         uses: azure/login@v2
         with:
@@ -29,34 +25,73 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
-
-      - name: Get GitHub Actions service principal object ID
-        id: identity
-        shell: bash
+      - name: Create Terraform state resource group
         run: |
-          set -euo pipefail
-          OBJECT_ID=$(az ad sp show --id "$ARM_CLIENT_ID" --query id -o tsv)
-          test -n "$OBJECT_ID"
-          echo "object_id=$OBJECT_ID" >> "$GITHUB_OUTPUT"
+          az group create \
+            --name rg-terraform-state-dev \
+            --location eastus \
+            --output none
 
-      - name: Terraform format check
-        run: terraform fmt -check -recursive
+      - name: Create private state storage account
+        run: |
+          az storage account create \
+            --name automationdevtfstate \
+            --resource-group rg-terraform-state-dev \
+            --location eastus \
+            --sku Standard_LRS \
+            --kind StorageV2 \
+            --min-tls-version TLS1_2 \
+            --allow-blob-public-access false \
+            --allow-shared-key-access false \
+            --output none
 
-      - name: Terraform init
-        working-directory: terraform/bootstrap/state
-        run: terraform init -backend=false -input=false
+      - name: Enable blob versioning and soft delete
+        run: |
+          az storage account blob-service-properties update \
+            --account-name automationdevtfstate \
+            --resource-group rg-terraform-state-dev \
+            --enable-versioning true \
+            --enable-delete-retention true \
+            --delete-retention-days 7 \
+            --enable-container-delete-retention true \
+            --container-delete-retention-days 7 \
+            --output none
 
-      - name: Terraform validate
-        working-directory: terraform/bootstrap/state
-        run: terraform validate
+      - name: Create private Terraform state container
+        run: |
+          az storage container create \
+            --name tfstate \
+            --account-name automationdevtfstate \
+            --auth-mode login \
+            --public-access off \
+            --output none
 
-      - name: Terraform apply
-        working-directory: terraform/bootstrap/state
-        env:
-          TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          TF_VAR_github_actions_principal_object_id: ${{ steps.identity.outputs.object_id }}
-        run: terraform apply -input=false -auto-approve
+      - name: Grant GitHub Actions access to Terraform state
+        run: |
+          PRINCIPAL_ID=$(az ad sp show --id "$ARM_CLIENT_ID" --query id -o tsv)
+          STORAGE_ID=$(az storage account show \
+            --name automationdevtfstate \
+            --resource-group rg-terraform-state-dev \
+            --query id -o tsv)
+
+          az role assignment create \
+            --assignee-object-id "$PRINCIPAL_ID" \
+            --assignee-principal-type ServicePrincipal \
+            --role "Storage Blob Data Contributor" \
+            --scope "$STORAGE_ID" \
+            --output none
+
+      - name: Confirm state backend resources
+        run: |
+          az storage account show \
+            --name automationdevtfstate \
+            --resource-group rg-terraform-state-dev \
+            --query "{name:name, location:primaryLocation, httpsOnly:enableHttpsTrafficOnly}" \
+            --output table
+
+          az storage container show \
+            --name tfstate \
+            --account-name automationdevtfstate \
+            --auth-mode login \
+            --query "{name:name, publicAccess:properties.publicAccess}" \
+            --output table
