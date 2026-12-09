@@ -1,0 +1,9 @@
+---
+- name: Configure Linux servers
+  hosts: linux
+  become: true
+  gather_facts: true
+  roles:
+    - common
+    - security
+    - monitoring
