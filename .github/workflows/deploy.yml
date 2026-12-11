@@ -1,285 +1,39 @@
-name: Multi-cloud infrastructure deployment
+name: Terraform Validation
 
-"on":
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
   workflow_dispatch:
-    inputs:
-      cloud:
-        description: Cloud provider
-        required: true
-        type: choice
-        options:
-          - azure
-          - aws
-          - gcp
-
-      environment:
-        description: Target environment
-        required: true
-        type: choice
-        options:
-          - dev
-          - staging
-          - prod
-
-      stack:
-        description: Infrastructure stack directory under terraform/environments
-        required: true
-        type: string
-        default: dev
-
-      action:
-        description: Terraform operation
-        required: true
-        type: choice
-        options:
-          - plan
-          - apply
-          - destroy
-        default: plan
-
-      region:
-        description: Cloud region
-        required: true
-        type: string
-
-      run_ansible:
-        description: Run Ansible after successful apply
-        required: true
-        type: boolean
-        default: false
-
-      playbook:
-        description: Ansible playbook
-        required: true
-        type: choice
-        options:
-          - site.yml
-          - windows.yml
-          - linux.yml
-
-      requester:
-        description: Requesting engineer
-        required: false
-        type: string
-
-      callback_url:
-        description: n8n result callback URL
-        required: false
-        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: terraform-${{ inputs.cloud }}-${{ inputs.environment }}-${{ inputs.stack }}
-  cancel-in-progress: false
-
 jobs:
-
   validate:
+    name: Terraform Validate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
-      - name: Validate deployment inputs
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          [[ "${{ inputs.stack }}" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{1,40}$ ]]
-          [[ "${{ inputs.region }}" =~ ^[a-zA-Z0-9-]+$ ]]
-
-          if [[ "${{ inputs.cloud }}" != "azure" ]]; then
-            echo "AWS and GCP authentication are not configured yet."
-            exit 1
-          fi
-
-          if [[ "${{ inputs.action }}" == "destroy" && "${{ inputs.environment }}" == "prod" ]]; then
-            echo "Production destroy requires a separately governed approval process."
-            exit 1
-          fi
-
-      - name: Validate Ansible playbook
-        if: inputs.run_ansible
-        shell: bash
-        run: |
-          case "${{ inputs.playbook }}" in
-            site.yml|windows.yml|linux.yml)
-              echo "Valid playbook selected."
-              ;;
-            *)
-              echo "Invalid playbook."
-              exit 1
-              ;;
-          esac
-
-  terraform:
-    needs: validate
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
-
-    permissions:
-      contents: read
-      id-token: write
-
-    env:
-      ARM_USE_OIDC: "true"
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      TF_VAR_admin_ssh_cidr: ${{ vars.ADMIN_SSH_CIDR }}
-
-    steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Azure Login using OIDC
-        uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Set up Terraform
+      - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
 
-      - name: Select environment root
-        id: paths
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ROOT="terraform/environments/${{ inputs.environment }}"
-
-          test -d "$ROOT"
-
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
-
-      - name: Terraform format check
+      - name: Terraform Format Check
         run: terraform fmt -check -recursive
 
-      - name: Terraform init
-        working-directory: ${{ steps.paths.outputs.root }}
-        run: terraform init -input=false
+      - name: Terraform Initialize
+        run: terraform init -backend=false
 
-      - name: Terraform validate
-        working-directory: ${{ steps.paths.outputs.root }}
+      - name: Terraform Validate
         run: terraform validate
-
-      - name: Terraform plan
-        if: inputs.action == 'plan' || inputs.action == 'apply'
-        working-directory: ${{ steps.paths.outputs.root }}
-        run: terraform plan -input=false -out=tfplan
-
-      - name: Terraform apply
-        if: inputs.action == 'apply'
-        working-directory: ${{ steps.paths.outputs.root }}
-        run: terraform apply -input=false -auto-approve tfplan
-
-      - name: Terraform destroy
-        if: inputs.action == 'destroy'
-        working-directory: ${{ steps.paths.outputs.root }}
-        run: terraform destroy -input=false -auto-approve
-
-      - name: Publish Terraform plan
-        if: always() && inputs.action == 'plan'
-        uses: actions/upload-artifact@v4
-        with:
-          name: terraform-plan
-          path: ${{ steps.paths.outputs.root }}/tfplan
-          if-no-files-found: ignore
-          retention-days: 5
-
-  ansible:
-    needs: terraform
-    if: needs.terraform.result == 'success' && inputs.action == 'apply' && inputs.run_ansible
-
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Ansible
-        run: |
-          python -m pip install --upgrade pip
-          pip install ansible
-
-      - name: Run selected playbook
-        run: |
-          ansible-playbook "ansible/playbooks/${{ inputs.playbook }}" \
-            -i ansible/inventory/
-
-  callback:
-    if: always()
-    needs: [validate, terraform, ansible]
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Notify n8n callback
-        env:
-          CALLBACK_URL: ${{ inputs.callback_url }}
-          CALLBACK_SECRET: ${{ secrets.N8N_CALLBACK_SECRET }}
-          CLOUD: ${{ inputs.cloud }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          STACK: ${{ inputs.stack }}
-          ACTION: ${{ inputs.action }}
-          REQUESTER: ${{ inputs.requester }}
-          JOB_STATUS: ${{ needs.terraform.result }}
-          ANSIBLE_STATUS: ${{ needs.ansible.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          STATUS: ${{ needs.terraform.result == 'success' && (needs.ansible.result == 'failure' && 'failed' || 'success') || 'failed' }}
-
-        shell: bash
-
-        run: |
-          set -euo pipefail
-
-          if [[ -z "$CALLBACK_URL" ]]; then
-            echo "No callback URL configured; skipping."
-            exit 0
-          fi
-
-          python - <<'PY'
-          import json
-          import os
-          import urllib.request
-
-          url = os.environ["CALLBACK_URL"]
-
-          payload = {
-              "status": os.environ["STATUS"],
-              "cloud": os.environ["CLOUD"],
-              "environment": os.environ["ENVIRONMENT"],
-              "stack": os.environ["STACK"],
-              "action": os.environ["ACTION"],
-              "requester": os.environ.get("REQUESTER") or "unknown",
-              "terraform_status": os.environ["JOB_STATUS"],
-              "ansible_status": os.environ["ANSIBLE_STATUS"],
-              "run_url": os.environ["RUN_URL"],
-          }
-
-          data = json.dumps(payload).encode()
-
-          headers = {
-              "Content-Type": "application/json"
-          }
-
-          secret = os.environ.get("CALLBACK_SECRET")
-
-          if secret:
-              headers["X-Callback-Secret"] = secret
-
-          req = urllib.request.Request(
-              url,
-              data=data,
-              headers=headers,
-              method="POST"
-          )
-
-          with urllib.request.urlopen(req, timeout=20) as response:
-              print("Callback HTTP", response.status)
-
-          PY
