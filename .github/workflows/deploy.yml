@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "test/**"
 
   pull_request:
     branches:
@@ -14,8 +15,8 @@ on:
 permissions:
   contents: read
 
-# The repository contains the Azure Terraform root module under this directory.
-# Keep formatting at the repository root, then run init/validate in the module.
+# This workflow validates the Azure development Terraform root only.
+# It deliberately does not authenticate to Azure, create a plan, or apply changes.
 env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
