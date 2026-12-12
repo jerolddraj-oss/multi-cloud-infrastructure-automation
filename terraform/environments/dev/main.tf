@@ -40,6 +40,7 @@ resource "azurerm_virtual_network" "main" {
   address_space       = ["10.40.0.0/16"]
   location            = var.location
   resource_group_name = data.azurerm_resource_group.existing.name
+  deliberate_test_argument = "invalid-for-test"
   tags                = local.tags
 }
 
