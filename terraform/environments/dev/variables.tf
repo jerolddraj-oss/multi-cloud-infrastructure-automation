@@ -42,3 +42,5 @@ variable "admin_ssh_cidr" {
     error_message = "admin_ssh_cidr must be a valid IPv4 CIDR, for example 203.0.113.10/32."
   }
 }
+
+this_is_a_second_deliberate_test_error
