@@ -41,6 +41,8 @@ resource "azurerm_virtual_network" "main" {
   location            = var.location
   resource_group_name = data.azurerm_resource_group.existing.name
   tags                = local.tags
+
+  deliberate_test_argument = "invalid-for-test"
 }
 
 resource "azurerm_subnet" "main" {
