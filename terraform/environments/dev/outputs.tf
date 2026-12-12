@@ -34,4 +34,3 @@ output "admin_password_secret_name" {
   value = azurerm_key_vault_secret.admin_password.name
 }
 
-this_is_a_deliberate_test_error
