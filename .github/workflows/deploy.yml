@@ -14,9 +14,15 @@ on:
 permissions:
   contents: read
 
+# The repository contains the Azure Terraform root module under this directory.
+# Keep formatting at the repository root, then run init/validate in the module.
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
 jobs:
   validate:
-    name: Terraform Validate
+    name: Terraform Validate (Azure Dev)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -32,8 +38,10 @@ jobs:
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
 
-      - name: Terraform Initialize
-        run: terraform init -backend=false
+      - name: Terraform Initialize (Azure Dev)
+        working-directory: terraform/environments/dev
+        run: terraform init -backend=false -input=false
 
-      - name: Terraform Validate
-        run: terraform validate
+      - name: Terraform Validate (Azure Dev)
+        working-directory: terraform/environments/dev
+        run: terraform validate -no-color
