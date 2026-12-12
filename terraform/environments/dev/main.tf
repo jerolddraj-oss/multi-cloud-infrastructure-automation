@@ -169,4 +169,4 @@ resource "azurerm_linux_virtual_machine" "main" {
     azurerm_key_vault_secret.admin_username,
     azurerm_key_vault_secret.admin_password
   ]
-}
+} jerold finding error identify with slack
